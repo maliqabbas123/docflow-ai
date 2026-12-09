@@ -1,21 +1,61 @@
-# DocFlow AI (planning-stage repository)
+# DocFlow AI
 
-Independent portfolio demonstration of invoice extraction, validation, catalog matching and human review. Intended for business and technical audiences. Not a production service and not affiliated with any employer or extraction provider.
+DocFlow AI is an independent invoice review demo. It pairs a source PDF with editable extraction results, checks invoice totals, matches line items to a product catalog, and exports approved records as CSV. All bundled invoices and catalog entries are original synthetic examples.
 
-## Current status
-This package contains specifications only. No application code, live demo or passing application tests are included yet. Standalone hosted provider smoke tests have passed (see docs/06-AI-PROVIDERS.md). See `docs/05-PROGRESS.md`.
+![Invoice review workspace showing the source PDF beside an extraction discrepancy](docs/screenshots/review-workspace.png)
 
-## Planned demo modes
-- **Sample:** fictional invoices and deterministic simulated extraction; functional review, matching, validation and CSV export planned; no API key needed.
-- **Live:** genuine Gemini PDF extraction; local development accepts synthetic PDFs, and the public release targets live extraction of bundled synthetic samples selected by ID. Arbitrary public uploads are excluded. Public live mode is gated on deployment approval, privacy review and enforceable quota controls; sample mode remains available independently.
+[Documents queue](docs/screenshots/documents-queue.png) · [Architecture](docs/03-ARCHITECTURE.md) · [Deployment guide](docs/07-DEPLOYMENT.md) · [Development and verification log](docs/05-PROGRESS.md)
 
-## Repository guide
-Start with `AGENTS.md`, then `docs/01-REQUIREMENTS.md`, `02-UI-UX.md`, `03-ARCHITECTURE.md`, `04-IMPLEMENTATION-PLAN.md` `05-PROGRESS.md` and `06-AI-PROVIDERS.md` in the docs directory. Coding agents must record actual verification results.
+## Try the sample workflow
 
-## Setup and testing
-Pending implementation. Add exact verified installation, run, environment and test commands here once available. Do not commit secrets or claim unverified functionality.
+Use Node.js 24 and npm. Sample mode runs in the browser without credentials, a backend, or third-party services.
 
-## Documentation references
-- https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex
-- https://developers.openai.com/cookbook/articles/codex_exec_plans
-- Provider and UI references are recorded in the architecture and UI/UX specifications.
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://localhost:5173` and choose **Review extraction discrepancy**. The source PDF prints **£600.00**. The simulated result deliberately shows **£620.00**. Correct the total, approve the invoice, and download the CSV. The other samples demonstrate standard invoice review and a multi-page invoice with an unmatched product.
+
+## Run genuine Gemini extraction locally
+
+Use Python 3.13.18 and uv in a second terminal.
+
+```bash
+cd backend
+uv venv --python 3.13.18 .venv
+source .venv/bin/activate
+uv pip install -r requirements.txt
+cp .env.example .env
+```
+
+Set `GEMINI_API_KEY` and `LIVE_EXTRACTION_ENABLED=true` in the ignored `backend/.env`. Leave `PUBLIC_LIVE_ENABLED` and `PUBLIC_EDGE_ENABLED` false for ordinary local use. The default model is `gemini-3.5-flash-lite`.
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers --env-file .env --no-access-log
+```
+
+In the browser, open a sample and choose **Live AI extraction**. FastAPI sends that bundled PDF to Gemini and opens the genuine result in a separate draft. Sample results come from deterministic fixtures. Live results come from the provider and retain their own label and review state. If a live request fails, the app reports the failure and preserves any previous draft.
+
+**Anonymous public extraction is disabled by default.** The prepared hosted path uses Turnstile, signed ingress, and shared Upstash quotas. Initial hosted verification and approval are required before enabling anonymous access. The demo accepts only bundled invoice IDs. Review supports simple GBP invoices, and drafts are scoped to the browser tab.
+
+## Checks
+
+From `frontend/`:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+From `backend/` with its virtual environment active:
+
+```bash
+uv pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Routine backend tests mock Gemini. Install `redis-server` and `redis-cli` to include the isolated Redis integration tests. See the [deployment guide](docs/07-DEPLOYMENT.md) for environment variables, managed smoke tests, and hosting commands. The historical verification results are in the [development log](docs/05-PROGRESS.md).

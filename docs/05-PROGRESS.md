@@ -1,6 +1,6 @@
 # 05 — Development progress
 
-Last updated: 2026-12-09 (hosted provider validation; no application implementation).
+Last updated: 2026-12-09 (GitHub publication preparation).
 
 ## Status
 - [x] Product scope, UI/UX and architecture documented.
@@ -8,16 +8,21 @@ Last updated: 2026-12-09 (hosted provider validation; no application implementat
 - [x] Groq text generation and structured output smoke tests (strict output passed after retry); organization limits inspected.
 - [x] Gemini account free-tier limits inspected; actual PDF extraction smoke test passed.
 - [x] Specifications updated for hosted live goal.
-- [ ] Milestone 1 frontend implementation and visual review.
-- [ ] Milestone 2 application-integrated extraction and tests.
-- [ ] Public deployment, quota controls and hosted smoke test.
+- [x] Milestone 1 frontend implementation.
+- [x] Owner frontend visual review approved.
+- [x] Milestone 2 local application-integrated extraction and tests.
+- [x] Owner backend integration review approved.
+- [x] Milestone 3A durable quota implementation, local Redis verification and deployment configuration.
+- [x] Managed Upstash smoke test and Milestone 3A owner approval.
+- [x] Milestone 3B public release hardening and local verification.
+- [ ] Owner public deployment approval, hosted verification and anonymous activation.
 - [ ] Release assets and owner approval.
 
 ## Decisions / pending
 - Baseline Gemini 3.5 Flash Lite for DocFlow; no OCR service, embeddings or Groq dependency for its v1.
 - Cloudflare embeddings and Groq text generation for future applications as needed.
-- Sample-first frontend; public live extraction restricted to bundled synthetic PDF IDs. Local synthetic upload remains available when configured.
-- FastAPI managed hosting is provisional; Render candidate, Cloudflare Pages frontend candidate. Durable quota store choice and release configuration pending. No billing or provisioning without approval.
+- Sample-first frontend; public live extraction restricted to bundled synthetic PDF IDs. Local extraction also uses bundled IDs. Local synthetic upload is deferred.
+- Render Frankfurt, Cloudflare Pages and the owner-provisioned Frankfurt Upstash database are the readiness targets. No billing, new provisioning or deployment without approval.
 - No Supabase application database; no persistent invoice data. Proposed demo limits 5 MB, 3 pages, GBP only. Working name not trademark-checked.
 
 ## Session log — 2026-12-09
@@ -26,8 +31,63 @@ Last updated: 2026-12-09 (hosted provider validation; no application implementat
 - Updated requirements, UI modes, architecture, implementation plan, agent instructions and README; original spec archive preserved.
 - Unknowns: scanned/handwritten and complex layouts, actual hosted endpoint and safeguards, account-specific project limits where applicable, token budget behavior, privacy review. No rights to employer assets assumed.
 
+## Session log — 2026-12-09 — Milestone 1
+
+- Updated the requirements, UI/UX, architecture and implementation plan with the approved scenario, queue, extraction contract, session and future public live scope decisions before coding.
+- Added the React, Vite and TypeScript app in `frontend/`, with a populated Documents queue, responsive PDF review workspace, three original invoice assets and fixtures, and 18 original catalog products. A typed async extraction service seeds the simulated results. The discrepancy PDF prints £600.00 while the fixture deliberately reports £620.00.
+- Added live arithmetic validation, manual catalog selection and acknowledgement, approval and CSV export, versioned draft persistence, checkpoint revalidation, and demo reset. Invalid raw input stays in the draft. Money uses integer pence with half-up line rounding for quantities with up to three decimal places.
+- Verified `npm ci --no-audit --no-fund --cache /tmp/docflow-npm` with Node 24.22.2 and npm 11.19.1. An earlier sandboxed install failed on esbuild's process check. The clean install succeeded outside that restriction, with npm warnings about ESLint 9 support status and esbuild's install-script approval tracking.
+- Ran `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` from `frontend/`. All passed. Vitest ran 14 tests across two files, including machine-checked PDF source values, discrepancy correction, matching, approval and CSV, and session restore. The production build contains the matching local PDF.js worker and all three bundled PDFs.
+- Generated assets with `node scripts/generate-samples.mjs`. Rendered all four PDF pages with Poppler for visual inspection and checked page counts and text with `pdfinfo` and `pdftotext`.
+- Chrome 157 walkthrough via DevTools on `npm run dev` and the production Vite preview passed. At 1440px and 390px, checked fresh direct links, populated queue and status filters, sidebar toggle, PDF rendering and selectable text, paging, zoom, retry, validation focus, keyboard tabs and dialog, both unmatched actions, approval, CSV download, raw draft recovery, restored approval revalidation, and reset. Observed no external HTTP requests or uncaught exceptions. Screenshots are in `docs/screenshots/`. Browser verification covered Chrome and keyboard interaction.
+- Known limits are sample-only extraction, GBP with simple invoice totals, and per-tab storage. Overview, queue text search, and the standalone catalog page are deferred. Hosted extraction, deployment and publication review are outstanding.
+
+## Session log — 2026-12-09 — Milestone 2
+
+- Recorded owner-approved local bundled-ID scope and the public release gate in requirements, UI/UX, architecture and the implementation plan before implementation. Used the verified REST endpoint through HTTPX to make request deadlines and retry accounting explicit.
+- Added the FastAPI app in `backend/` with health, sample listing, and extraction. It resolves the existing bundled PDFs, checks size and page count, validates structured results with Pydantic, preserves missing values, and stays disabled by default. Public mode fails closed even when its flag is set. The local single-worker limiter reserves an attempt before each provider send and counts failures and retries.
+- Extended the existing frontend extraction contract and review workflow. Live results have independent drafts with provenance and guarded reruns. Failed requests keep the prior live draft available. Sample drafts and approvals are independent of the backend. Vite proxies the local API from dev and preview.
+- Installed and tested with Python 3.14.4. Ran `python -m pytest -q` in `backend/`: 38 passed using HTTPX mock transport, including malformed inputs and responses, missing values, concurrency, timeouts, retries, provider and local quotas, PDF rejection, and public fail-closed behavior. The sandboxed FastAPI test run stalled on local socket restrictions, so the completed suite ran outside the restriction. Starlette emitted a test-client deprecation warning for its HTTPX compatibility path.
+- Ran `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` from `frontend/`. All passed. Vitest ran 20 tests across three files, including all 14 Milestone 1 tests.
+- Verified the production Vite preview and local FastAPI over HTTP in Chrome 157 with a mocked Gemini transport. At 1440px and 390px, checked processing and duplicate suppression, live validation and approval, CSV download, rerun confirmation, quota failure preserving edits, explicit retry, previous-live labeling on reload, and sample review and approval with the backend stopped. No off-origin browser HTTP requests or uncaught exceptions were observed.
+- Ran controlled application smoke testing through FastAPI's local ASGI client using the configured Gemini key, with a one-attempt cap per run. The first schema was rejected by the provider. A metadata request confirmed the key and model, then the simplified nullable schema returned HTTP 200 with `mode: live`, the source's £600.00 total, invoice number OM-2061, and two line items. These results are separate from the standalone baseline and the mocked browser run.
+- Outstanding: owner backend integration review, durable cross-instance quota design implementation and verification, public deployment approval, hosted smoke test, and release materials. Local quota state resets on restart. Local upload is deferred and arbitrary public uploads remain out of scope.
+
+## Session log — 2026-12-09 — Milestone 3A
+
+- Upstash REST EVAL supplies atomic rolling-window reservations with Redis time. The stable application key holds Gemini attempts and per-visitor keys hold admitted extraction requests. Defaults are 50 attempts per rolling 24 hours, five per rolling minute, five requests per visitor per rolling 24 hours, and at most one automatic retry. Retry attempts consume the application budget. Failed or ambiguously acknowledged reservations are never refunded. Durable failures return 503 and quota denials return 429 with a calculated `Retry-After`.
+- Added the public-policy configuration, separate from the existing in-process local guard. The quota path is testable on loopback only. Hosted extraction stays blocked. A server-keyed HMAC of the socket peer or IPv6 /64 is stored in quota keys. Origin CORS is exact and forwarded headers are ignored. Future edge identity, direct-origin bypass protection, bot verification, cross-instance concurrency controls and eviction checks are public-release blockers.
+- Added `render.yaml` and the Pages Wrangler configuration. Parsed and checked YAML/TOML locally, including the Frankfurt region, free plan, disabled auto-deploy and extraction flags, and secret placeholders. The frontend build contains no server credential identifiers or configured secrets. No hosting changes were made.
+- Ran `python -m pytest -q` with Redis 8.0.5 on an isolated temporary Unix socket, using `DOCFLOW_REDIS_SERVER` and `DOCFLOW_REDIS_CLI` to select the binaries. **65 passed, 1 skipped**. Tests covered atomic concurrent reservations, shared state across client and backend lifecycles, independent visitor and application accounting, rolling windows and key expiry, lost acknowledgements, retry budgets, timeout and Redis errors, restrictive CORS, and missing configuration. The managed smoke was the skipped test. Starlette emitted its existing HTTPX test-client deprecation warning.
+- Ran `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` from `frontend/`. All passed, with **21 Vitest tests**. Repeated the production Chrome walkthrough with mocked Gemini and loopback FastAPI, including the independent sample workflow after backend shutdown.
+- The isolated managed smoke test is ready. This session had neither Upstash environment variables nor an ignored `backend/.env` with credentials, so it made no managed Redis requests. The owner-verified Redis operations are separate from application verification.
+
+### Owner verification and Milestone 3A closure
+
+The owner ran the managed Upstash test using Python 3.13.18 in `backend/.venv`, with dependencies installed through uv. `test_upstash_managed_reservations` passed, **1 passed in 3.10 seconds**. The owner confirmed `backend/.env` is Git-ignored with permissions `600`. Milestone 3A is closed with owner approval.
+
+## Session log — 2026-12-09 — Milestone 3B
+
+- Added a Turnstile widget on the Live AI route only. Submission consumes the displayed token. Expiry, failures, and subsequent requests require a fresh challenge. No Turnstile script is loaded during sample review.
+- Added mandatory hosted Siteverify validation for the configured frontend hostname, action `live_extract`, and token age. Missing, invalid and replayed challenges stop before Gemini. Upstash rejects an already admitted token digest atomically with quota reservation, including concurrent Siteverify success across backend instances. Added a bounded five-second Siteverify timeout. Official dummy credentials are accepted only on loopback.
+- Added a Pages Function confined to `/api/extract`. It signs the Cloudflare-established visitor, request timestamp, origin and exact request for Render. Render verifies the signature and rejects direct requests with spoofed headers. Uvicorn ignores proxy chains. Hosted CORS uses the exact frontend origin. Added Python 3.13.18 to the repository and Render config. All hosted activation flags default off.
+- Ran `python -m pytest -q` from `backend/` using `backend/.venv` on Python 3.13.18 and isolated Redis 8.0.5: **88 passed, 1 opt-in test skipped**. Starlette emitted its existing HTTPX test-client deprecation warning. The suite covers invalid and missing tokens, expiry, hostname/action mismatch, replay and no Gemini calls on challenge rejection, Redis, signed ingress and CORS.
+- Ran `RUN_MANAGED_QUOTA_SMOKE=1 .venv/bin/python -m pytest -q tests/test_managed_quota.py`: **1 passed in 3.49 seconds**, including the replay reservation on managed Upstash. The isolated keys expire automatically. No Gemini call was made. The local adapter also accepted Cloudflare's official dummy token through the actual Siteverify endpoint.
+- Ran `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`: all passed, **24 frontend tests**. A Chrome walkthrough of a production build with the test site key used a mocked widget and local mocked services to verify token gating, expiry, refresh after quota failure and retry. With FastAPI stopped the sample invoice PDF and approval still worked, with no third-party browser requests.
+- Audited eight Git-tracked files and 65 tracked or eligible release files plus both frontend builds for configured secrets, credential-shaped values, non-release generated files and confidential content. None were identified. Checked the three original PDF/fixture pairs and generation source, and verified all four PDF pages carry the synthetic sample label. The ignored `backend/.env` has permissions `600`.
+- Updated the specifications, environment examples, README and deployment configuration. Hosting and anonymous extraction remain disabled at this gate.
+
+## GitHub publication preparation
+
+- The owner approved Milestone 3B and authorized preparation for publication. The repository was on `main` with one initial specifications commit and no configured remote. Anonymous extraction remains disabled by the backend and Pages configuration defaults.
+- Reviewed the reachable history and candidate tree against configured credentials, common token and key patterns, private contact details, synthetic asset provenance and generated output exclusions. No credential, employer asset or real invoice data was identified in the file contents. The existing Git author metadata includes a personal email address. History was preserved. Review the visibility of that address before a future push.
+- Updated the public README and moved release settings to [Deployment and operations](07-DEPLOYMENT.md). Retained the npm lockfile and pinned the installed Python 3.13.18 runtime and test dependency sets. The safe environment examples, original synthetic PDFs, tests, and Render and Pages configs are part of the publication tree.
+- Publication regression checks passed: frontend lint, typecheck, 24 Vitest tests and the production build. The backend ran with isolated local Redis on Python 3.13.18: 88 passed and one opt-in managed test skipped. The managed smoke evidence is recorded above. `uv pip check` reported compatible installed packages.
+- Publication preparation is local. Remote creation, push, and public deployment are separate steps.
+
 ## Next task
-Initialize a new independent repository, copy this pack, implement Milestone 1 only. Stop at frontend review gate; no provisioning or paid calls.
+
+Obtain owner approval for initial hosted deployment with extraction disabled. Verify the production origin, Render direct bypass rejection, Cloudflare visitor header behavior, the real widget metadata, and the approved protection and quota configuration in a restricted hosted verification environment before enabling anonymous live extraction.
 
 ## Session log template
 ### YYYY-MM-DD — milestone / task

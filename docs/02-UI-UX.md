@@ -13,13 +13,15 @@ Operational enterprise software, not a marketing landing page. Use Ramp as aesth
 - Use shadcn/ui primitives; validate contrast, keyboard focus, semantics and layout on actual rendered pages.
 
 ## Layouts and navigation
-App shell: collapsible sidebar with Overview, Documents, Product catalog; breadcrumb/header; clear persistent Sample mode indicator. First visit offers direct access to a sample review, no login. Use route-aware navigation. Proposed routes `/`, `/documents`, `/documents/:id`, `/catalog`.
+Milestone 1 opens the Documents queue at `/documents` via `/` and supports direct links to `/documents/:id`. Use a collapsible Documents sidebar, route-aware breadcrumb/header, and persistent Sample mode indicator. Overview and the standalone Product catalog are deferred.
 
 ### Overview (P1)
 Page heading + upload/sample action; derived KPI counts for total/review/approved/failed; recent documents table. Each KPI filters document queue. Optional simple chart only if backed by demo records and time permits.
 
 ### Documents (P0 core; search/filter P1)
-Primary upload/sample action, visible fixture selector, status tabs, document list with filename, supplier, date, amount, status and context-appropriate Review/View/Retry action. Provide distinct actions: Load sample (instant simulated extraction) and Run live AI (bundled synthetic PDF, enabled only when public API is ready). Arbitrary uploads are local-only; never invite customer invoices in the hosted demo. Explain third-party AI processing before live inference. Empty state explains how to begin.
+Populate the queue with three sample invoices on first visit. Give **Review extraction discrepancy** prominence. Include status tabs and a document list with filename, supplier, date, amount, status, and context-appropriate Review or View action. Empty filtered views offer a way back to all documents. Identify sample results as simulated and use customer-facing labels.
+
+Milestone 2 adds a distinct Live AI extraction action in each sample review. Explain third-party processing before each request. Review live results separately at /documents/:id/live, preserving the sample draft. Rerunning with an existing live draft requires explicit confirmation and replaces that draft only after success. Restored prior live results are labelled as such. Local and initial public extraction use bundled samples only.
 
 ### Review (P0)
 Focused full-width workspace, without full sidebar. Header: back link, document name, status, save draft and approve. Split pane approximately 46% PDF / 54% review at desktop; optional resize only if affordable. PDF viewer with zoom and page navigation. Right panel: issue summary; invoice details; editable amounts; editable line-item table; catalog match details and selection; export action. Sticky action bar if useful. On small screens use accessible Preview/Details tabs or stacked layout, not a squeezed desktop split. Form fields have labels, errors and keyboard focus. Warnings appear at field and summary level; correction revalidates immediately. Approval disabled with actionable explanation while blockers remain; approved state enables export. Show missing data as missing, not invented.
@@ -28,12 +30,13 @@ Focused full-width workspace, without full sidebar. Header: back link, document 
 Simple read-only table: SKU, category, brand, product line, product; search by name/SKU and optional hierarchy filter. No management CRUD.
 
 ## State handling
+- Live verification: display Turnstile only on the Live AI review path when configured. Keep the submit action unavailable until the widget supplies a token. Require a fresh token after submission, failure, or expiry.
 - Processing: progress indicator with actual stage, no invented percentage.
 - Live provider unavailable or quota exhausted: informative error, retry only when appropriate; offer explicit return to sample mode. Never silently substitute fixture data. Label actual live results and cached prior live results separately. Show a persistent mode indicator and clear processing state (observed single-PDF test took 8.97 seconds; do not promise this latency).
 - Arithmetic mismatch: explain actual vs expected, focus relevant field.
 - Unmatched product: show suggested candidate/similarity (if any), choose catalog item or explicitly acknowledge unmatched.
 - Approved record: status text; editing invalidates approval; CSV available only after approval.
-- Reset demo: explicit action restores sample data and clears drafts.
+- Reset demo: confirmed action restores the three populated sample records and clears drafts, matching decisions and approvals.
 
 ## References
 - https://ramp.com/accounts-payable
