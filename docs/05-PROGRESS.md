@@ -1,6 +1,6 @@
 # 05 — Development progress
 
-Last updated: 2026-12-09 (GitHub publication preparation).
+Last updated: 2026-12-09 (Railway backend deployment preparation).
 
 ## Status
 - [x] Product scope, UI/UX and architecture documented.
@@ -22,7 +22,7 @@ Last updated: 2026-12-09 (GitHub publication preparation).
 - Baseline Gemini 3.5 Flash Lite for DocFlow; no OCR service, embeddings or Groq dependency for its v1.
 - Cloudflare embeddings and Groq text generation for future applications as needed.
 - Sample-first frontend; public live extraction restricted to bundled synthetic PDF IDs. Local extraction also uses bundled IDs. Local synthetic upload is deferred.
-- Render Frankfurt, Cloudflare Pages and the owner-provisioned Frankfurt Upstash database are the readiness targets. No billing, new provisioning or deployment without approval.
+- Railway, Cloudflare Pages and the owner-provisioned Frankfurt Upstash database are the readiness targets. No billing, new provisioning or deployment without approval.
 - No Supabase application database; no persistent invoice data. Proposed demo limits 5 MB, 3 pages, GBP only. Working name not trademark-checked.
 
 ## Session log — 2026-12-09
@@ -85,9 +85,18 @@ The owner ran the managed Upstash test using Python 3.13.18 in `backend/.venv`, 
 - Publication regression checks passed: frontend lint, typecheck, 24 Vitest tests and the production build. The backend ran with isolated local Redis on Python 3.13.18: 88 passed and one opt-in managed test skipped. The managed smoke evidence is recorded above. `uv pip check` reported compatible installed packages.
 - Publication preparation is local. Remote creation, push, and public deployment are separate steps.
 
+## Railway backend migration
+
+- The owner reported that Render required credit card verification. Railway's initial automatic build succeeded, then its runtime repeatedly reported `python: command not found` and failed the health check.
+- Added a root `Dockerfile` based on the official `python:3.13.18-slim` image and replaced the Render Blueprint with `railway.toml`. The image installs the pinned backend requirements, runs Uvicorn as UID/GID 10001 on Railway's injected `PORT`, and retains one worker, `--no-proxy-headers`, and `--no-access-log`. The Docker context allowlist admits the runtime manifest, app modules, and the bundled synthetic PDFs at their existing relative paths.
+- The API now recognizes Railway's runtime environment and exact public hostname. The Railway healthcheck hostname is allowed only on `GET /health`. Signed Pages ingress, exact-origin CORS, Turnstile, and shared Upstash quotas remain in place. The Pages Function uses the provider-neutral `BACKEND_API_ORIGIN` binding. All public extraction flags default to disabled.
+- Ran frontend lint, typecheck, `npm test` and `npm run build`: all passed, with **24 tests**. Ran `python -m pytest -q` in the Python 3.13.18 backend virtual environment with isolated Redis: **90 passed, one opt-in managed test skipped**. The existing Starlette TestClient deprecation warning remains.
+- Ran `docker build --pull -t docflow-ai-backend:railway-check .` successfully. Docker pulled the official slim tag at digest `sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7`.
+- Started the built image locally with Railway-style runtime variables and `PORT=9123`. Verified Python 3.13.18, UID/GID 10001, the effective Uvicorn arguments, and all three byte-identical bundled PDFs. `/health` returned HTTP 200 for the Railway probe and configured public Host. The probe Host and an untrusted Host were rejected outside their allowed scope, and public extraction returned HTTP 503. The temporary container was stopped. Hosted Railway and Pages behavior is pending deployment.
+
 ## Next task
 
-Obtain owner approval for initial hosted deployment with extraction disabled. Verify the production origin, Render direct bypass rejection, Cloudflare visitor header behavior, the real widget metadata, and the approved protection and quota configuration in a restricted hosted verification environment before enabling anonymous live extraction.
+Use the [Railway dashboard settings](07-DEPLOYMENT.md#railway) for the next approved backend deployment. Clear the automatic deployment's build and start overrides so Railway uses the Dockerfile. Verify the hosted health endpoint with all public extraction flags disabled before moving to restricted hosted verification.
 
 ## Session log template
 ### YYYY-MM-DD — milestone / task

@@ -47,7 +47,7 @@ class Settings:
     edge_enabled: bool = False
     edge_secret: str = field(default="", repr=False)
     turnstile_secret: str = field(default="", repr=False)
-    render_hostname: str = ""
+    public_hostname: str = ""
 
     @property
     def hosted_configured(self) -> bool:
@@ -79,6 +79,12 @@ class Settings:
         origin = os.getenv("FRONTEND_ORIGIN", "").strip()
         if origin and not https_origin(origin):
             raise ValueError("FRONTEND_ORIGIN must be an exact HTTPS origin.")
+        public_hostname = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip().lower()
+        if public_hostname and not re.fullmatch(
+            r"(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+",
+            public_hostname,
+        ):
+            raise ValueError("RAILWAY_PUBLIC_DOMAIN must be a hostname without a scheme, path, or port.")
         return cls(
             api_key=os.getenv("GEMINI_API_KEY", "").strip(),
             model=model,
@@ -97,9 +103,9 @@ class Settings:
             redis_token=os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip(),
             visitor_secret=os.getenv("QUOTA_VISITOR_SECRET", ""),
             frontend_origin=origin,
-            hosted=bool(os.getenv("RENDER")),
+            hosted=bool(os.getenv("RAILWAY_ENVIRONMENT_ID") or public_hostname),
             edge_enabled=os.getenv("PUBLIC_EDGE_ENABLED", "false").lower() == "true",
             edge_secret=os.getenv("EDGE_ORIGIN_SECRET", ""),
             turnstile_secret=os.getenv("TURNSTILE_SECRET_KEY", "").strip(),
-            render_hostname=os.getenv("RENDER_EXTERNAL_HOSTNAME", ""),
+            public_hostname=public_hostname,
         )

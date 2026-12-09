@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import ValidationError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .config import Settings
 from .durable_quota import DurableQuota, quota_unavailable
@@ -19,6 +20,20 @@ from .quota import LocalQuota
 from .schemas import ExtractRequest, ExtractionResult
 
 MAX_REQUEST_BYTES = 4096
+
+
+class RailwayHostMiddleware:
+    def __init__(self, app: ASGIApp, public_hostname: str):
+        public_hosts = [public_hostname] if public_hostname else []
+        self.public = TrustedHostMiddleware(app, allowed_hosts=public_hosts, www_redirect=False)
+        self.probe = TrustedHostMiddleware(
+            app, allowed_hosts=[*public_hosts, "healthcheck.railway.app"], www_redirect=False,
+        )
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        is_health_probe = scope["type"] == "http" and scope["path"] == "/health" and scope["method"] == "GET"
+        middleware = self.probe if is_health_probe else self.public
+        await middleware(scope, receive, send)
 
 
 def loopback(host: str | None) -> bool:
@@ -83,13 +98,13 @@ def create_app(settings: Settings | None = None, *, provider_transport: httpx.As
             yield
 
     app = FastAPI(title="DocFlow AI", lifespan=lifespan)
-    if settings.render_hostname:
-        app.add_middleware(TrustedHostMiddleware, allowed_hosts=[settings.render_hostname])
     if settings.frontend_origin:
         app.add_middleware(
             CORSMiddleware, allow_origins=[settings.frontend_origin], allow_methods=["GET", "POST"],
             allow_headers=["Content-Type"], expose_headers=["Retry-After"], allow_credentials=False,
         )
+    if settings.hosted:
+        app.add_middleware(RailwayHostMiddleware, public_hostname=settings.public_hostname)
 
     @app.exception_handler(ExtractionError)
     async def extraction_error(_request: Request, error: ExtractionError):

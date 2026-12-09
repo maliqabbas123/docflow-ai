@@ -3,7 +3,7 @@
 Status: Milestone 3B public release hardening, 2026-12-09. See the progress log for actual smoke-test results. Public release remains gated.
 
 ## Architecture decision
-Public static SPA + independently runnable lightweight FastAPI extraction backend, with hosted backend as the release goal. No user accounts, application database, permanent PDF uploads or background queue. Sample mode works entirely in the browser. Public live mode calls Gemini on bundled synthetic PDFs only, resolved server-side from allowlisted IDs. Milestone 2 local extraction also accepts bundled sample IDs only. Local upload is deferred. Prefer one Python backend for simplicity; Cloudflare Pages + managed FastAPI hosting (Render candidate) is the provisional deployment topology. A thin serverless API is an alternative if justified, not a second required backend.
+Public static SPA + independently runnable lightweight FastAPI extraction backend, with hosted backend as the release goal. No user accounts, application database, permanent PDF uploads or background queue. Sample mode works entirely in the browser. Public live mode calls Gemini on bundled synthetic PDFs only, resolved server-side from allowlisted IDs. Milestone 2 local extraction also accepts bundled sample IDs only. Local upload is deferred. Prefer one Python backend for simplicity; Cloudflare Pages serves the frontend and Railway runs FastAPI from the root Dockerfile.
 
 ## Stack
 - React + Vite + TypeScript, Tailwind CSS, shadcn/ui; React Router, PDF.js-based viewer (e.g. react-pdf; verify compatible versions and worker setup), Lucide. Recharts optional.
@@ -32,9 +32,9 @@ Derive a quota key from the socket peer using a server-secret HMAC, normalizing 
 
 ### Milestone 3B hosted trust boundary
 
-Only the Cloudflare Pages Function at `/api/extract` forwards extraction requests. It accepts the configured Pages origin, obtains the Cloudflare-established IP, and sends a short-lived HMAC proof binding identity, method, path, origin and request body to Render. FastAPI independently verifies the proof and ignores Render and client forwarding headers. Browser sample routes are static. Turnstile Siteverify checks token validity, hostname, action and age before quota reservation. Redis atomically rejects already admitted token digests alongside the existing reservation to cover concurrent replay. Only a token digest with a short expiry is stored. The local demonstration may use official dummy credentials on loopback, with test-response semantics disabled on the hosted path.
+Only the Cloudflare Pages Function at `/api/extract` forwards extraction requests. It accepts the configured Pages origin, obtains the Cloudflare-established IP, and sends a short-lived HMAC proof binding identity, method, path, origin and request body to Railway. FastAPI independently verifies the proof and ignores all upstream and client forwarding headers. Browser sample routes are static. Turnstile Siteverify checks token validity, hostname, action and age before quota reservation. Redis atomically rejects already admitted token digests alongside the existing reservation to cover concurrent replay. Only a token digest with a short expiry is stored. The local demonstration may use official dummy credentials on loopback, with test-response semantics disabled on the hosted path.
 
-Separate off-by-default ingress and API flags keep hosted extraction disabled pending owner approval and hosted verification. Render startup and local setup use Python 3.13.18.
+Separate off-by-default ingress and API flags keep hosted extraction disabled pending owner approval and hosted verification. Railway uses the official Python 3.13.18 slim image. The Dockerfile copies the backend and its bundled PDFs at their repository-relative paths and runs one non-root Uvicorn worker on Railway’s injected port. Hosted routes require the Railway public hostname. The Railway probe hostname is allowed only on `GET /health`, which remains provider-independent.
 
 ## Managed services assessment
 | Service | Decision | Rationale |
@@ -44,7 +44,7 @@ Separate off-by-default ingress and API flags keep hosted extraction disabled pe
 | Supabase | Defer | Managed Postgres/Auth/Storage useful if persistence becomes necessary, but creates schema, RLS, access and retention tasks without v1 value. Never use service-role keys in browser. |
 | Cloudflare Pages | Preferred static hosting candidate | Static asset delivery and SPA hosting; verify current limits/account before deploy. No backend required for sample mode. |
 | Netlify | Static hosting alternative | Credit-based quotas may meter deploys and traffic; check account plan. |
-| Render | Provisional hosted FastAPI candidate | Free web services may sleep after 15 minutes and use ephemeral disk. No durable local counters; show cold-start/unavailable states. |
+| Railway | Backend deployment target | Dockerfile pins the runtime and requirements. Shared quotas remain in Upstash. |
 | Upstash Redis | Approved quota store | Owner-provisioned Frankfurt database. REST EVAL handles atomic rolling-window limits. |
 | Celery/Redis/object storage | Excluded | No durable asynchronous work or permanent file storage needed. |
 
@@ -63,4 +63,5 @@ Do not provision services until required. Target no paid infrastructure. Provide
 - https://developers.cloudflare.com/pages/platform/limits/
 - https://developers.cloudflare.com/pages/functions/pricing/
 - https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/
-- https://render.com/docs/free
+- https://docs.railway.com/builds/dockerfiles
+- https://docs.railway.com/deployments/healthchecks

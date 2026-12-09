@@ -38,7 +38,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-pro
 
 In the browser, open a sample and choose **Live AI extraction**. FastAPI sends that bundled PDF to Gemini and opens the genuine result in a separate draft. Sample results come from deterministic fixtures. Live results come from the provider and retain their own label and review state. If a live request fails, the app reports the failure and preserves any previous draft.
 
-**Anonymous public extraction is disabled by default.** The prepared hosted path uses Turnstile, signed ingress, and shared Upstash quotas. Initial hosted verification and approval are required before enabling anonymous access. The demo accepts only bundled invoice IDs. Review supports simple GBP invoices, and drafts are scoped to the browser tab.
+**Anonymous public extraction is disabled by default.** The prepared hosted path uses Cloudflare Pages and a Railway backend built from the root Dockerfile. Turnstile, signed ingress, and shared Upstash quotas protect live requests. Initial hosted verification and approval are required before enabling anonymous access. The demo accepts only bundled invoice IDs. Review supports simple GBP invoices, and drafts are scoped to the browser tab.
 
 ## Checks
 

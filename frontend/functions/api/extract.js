@@ -42,8 +42,8 @@ async function readBody(body) {
 
 export async function onRequest({ request, env }) {
   if (request.method !== 'POST') return error(405, 'invalid_method', 'Use POST for live extraction.')
-  const { EDGE_LIVE_ENABLED, FRONTEND_ORIGIN, RENDER_API_ORIGIN, EDGE_ORIGIN_SECRET } = env
-  if (EDGE_LIVE_ENABLED !== 'true' || !httpsOrigin(FRONTEND_ORIGIN) || !httpsOrigin(RENDER_API_ORIGIN)
+  const { EDGE_LIVE_ENABLED, FRONTEND_ORIGIN, BACKEND_API_ORIGIN, EDGE_ORIGIN_SECRET } = env
+  if (EDGE_LIVE_ENABLED !== 'true' || !httpsOrigin(FRONTEND_ORIGIN) || !httpsOrigin(BACKEND_API_ORIGIN)
       || !EDGE_ORIGIN_SECRET || encoder.encode(EDGE_ORIGIN_SECRET).length < 32) {
     return error(503, 'public_live_disabled', 'Public live extraction is currently disabled. Sample mode is available.')
   }
@@ -66,7 +66,7 @@ export async function onRequest({ request, env }) {
       'raw', encoder.encode(EDGE_ORIGIN_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
     )
     const signature = hex(await crypto.subtle.sign('HMAC', key, encoder.encode(payload)))
-    const result = await fetch(RENDER_API_ORIGIN + route, {
+    const result = await fetch(BACKEND_API_ORIGIN + route, {
       method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(70_000),
       headers: {
         'Content-Type': 'application/json', Origin: FRONTEND_ORIGIN,

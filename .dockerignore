@@ -1,0 +1,11 @@
+# The backend image needs only the runtime manifest, app modules, and sample PDFs.
+**
+!Dockerfile
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/*.py
+!frontend/
+!frontend/public/
+!frontend/public/samples/
+!frontend/public/samples/*.pdf

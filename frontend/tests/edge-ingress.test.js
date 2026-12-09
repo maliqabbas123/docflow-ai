@@ -3,11 +3,11 @@ import { createHash, createHmac } from 'node:crypto'
 import { onRequest } from '../functions/api/extract.js'
 
 const origin = 'https://docflow.pages.dev'
-const backendOrigin = 'https://docflow.onrender.com'
+const backendOrigin = 'https://docflow.up.railway.app'
 const secret = 'mock-edge-secret-longer-than-32-characters'
 const body = '{"sampleId":"standard","turnstileToken":"dummy"}'
 const env = {
-  EDGE_LIVE_ENABLED: 'true', FRONTEND_ORIGIN: origin, RENDER_API_ORIGIN: backendOrigin, EDGE_ORIGIN_SECRET: secret,
+  EDGE_LIVE_ENABLED: 'true', FRONTEND_ORIGIN: origin, BACKEND_API_ORIGIN: backendOrigin, EDGE_ORIGIN_SECRET: secret,
 }
 
 afterEach(() => vi.unstubAllGlobals())

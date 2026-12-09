@@ -35,7 +35,7 @@ A challenge is consumed after submission. On failure or expiry the Live AI view 
 
 ## Deployment preparation
 
-The repository includes deployment configuration for Cloudflare Pages and Render. Keep `EDGE_LIVE_ENABLED`, `PUBLIC_EDGE_ENABLED`, `PUBLIC_LIVE_ENABLED` and `LIVE_EXTRACTION_ENABLED` false through initial hosted verification. Use a separately approved, access-restricted environment for any positive hosted Gemini smoke test before granting anonymous access.
+The repository includes deployment configuration for Cloudflare Pages and Railway. Keep `EDGE_LIVE_ENABLED`, `PUBLIC_EDGE_ENABLED`, `PUBLIC_LIVE_ENABLED` and `LIVE_EXTRACTION_ENABLED` false through initial hosted verification. Use a separately approved, access-restricted environment for any positive hosted Gemini smoke test before granting anonymous access.
 
 ### Cloudflare Pages
 
@@ -52,31 +52,41 @@ Use Pages Git integration or the owner-approved Pages build flow that compiles `
 
 - `VITE_TURNSTILE_SITE_KEY` — the production widget's public site key. Configure the widget for the exact deployed frontend hostname. The application uses action `live_extract`.
 - `VITE_API_ORIGIN` — unset for hosted builds. The browser uses the same-origin Pages Function.
-- `FRONTEND_ORIGIN` — exact production HTTPS Pages origin, without a trailing slash, and identical to Render's value.
-- `RENDER_API_ORIGIN` — exact HTTPS Render origin without a trailing slash or path.
-- `EDGE_ORIGIN_SECRET` — a runtime secret shared only by Pages and Render. Generate independently of `QUOTA_VISITOR_SECRET`.
+- `FRONTEND_ORIGIN` — exact production HTTPS Pages origin, without a trailing slash, and identical to Railway's value.
+- `BACKEND_API_ORIGIN` — exact HTTPS Railway origin without a trailing slash or path.
+- `EDGE_ORIGIN_SECRET` — a runtime secret shared only by Pages and Railway. Generate independently of `QUOTA_VISITOR_SECRET`.
 - `EDGE_LIVE_ENABLED=false` — keeps the Pages extraction ingress closed.
 
-### Render
+### Railway
 
-Use the [root Blueprint](../render.yaml) for a free FastAPI service in Frankfurt, with manual deployments. Keep the build context at repository root so the bundled PDFs are available. Runtime `PYTHON_VERSION=3.13.18`. Health check path `/health` reports service liveness independently of Redis, Turnstile, and Gemini.
+Use the existing backend service with the repository connected. Apply these settings before the next approved deployment. Repository configuration is in [railway.toml](../railway.toml) and the [root Dockerfile](../Dockerfile).
+
+| Dashboard setting | Value |
+| --- | --- |
+| Source repository and branch | `maliqabbas123/docflow-ai`, `main` |
+| Root Directory | Repository root (`/`). The build needs both `backend/` and `frontend/public/samples/`. |
+| Railway Config File | `/railway.toml` |
+| Builder and Dockerfile | Dockerfile builder, root `Dockerfile`. Remove any `RAILWAY_DOCKERFILE_PATH` override pointing elsewhere. |
+| Build Command | Clear any custom override. The Dockerfile installs `backend/requirements.txt` on `python:3.13.18-slim`. |
+| Start Command | Clear the existing custom command so Railway uses the Dockerfile's `CMD`. |
+| Healthcheck Path | `/health` |
+| Healthcheck Timeout | `300` seconds |
+| Networking | Generate one Railway HTTPS public domain. Leave the target port automatic; the container listens on Railway's injected `PORT`. |
+| Replicas | `1` for the initial deployment. The container runs one Uvicorn worker. |
+
+The image starts Uvicorn as a non-root user with the following command. The shell expands the injected port and hands over signals to Uvicorn via `exec`. Local containers fall back to port 8000. [Railway Dockerfiles](https://docs.railway.com/builds/dockerfiles) · [Railway start commands](https://docs.railway.com/builds/build-and-start-commands)
 
 ```bash
-# Build
-python -m pip install -r backend/requirements.txt
-
-# Start
-python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port "$PORT" --workers 1 --no-proxy-headers --no-access-log
+/usr/local/bin/python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 --no-proxy-headers --no-access-log
 ```
 
-Set the following server-only environment variables in Render:
+Set these Railway service variables before exposure:
 
-- `GEMINI_MODEL=gemini-3.5-flash-lite` and `GEMINI_API_KEY`.
-- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` and `QUOTA_VISITOR_SECRET`. Use the approved Frankfurt Redis and the same quota configuration on each instance.
-- `TURNSTILE_SECRET_KEY` — the real secret paired with the production Pages site key.
-- `EDGE_ORIGIN_SECRET` and `FRONTEND_ORIGIN` — match Pages exactly.
-- `PUBLIC_EDGE_ENABLED=false`, `PUBLIC_LIVE_ENABLED=false` and `LIVE_EXTRACTION_ENABLED=false` until approval. The quota and timeout variables above are optional overrides.
+- `LIVE_EXTRACTION_ENABLED=false`, `PUBLIC_LIVE_ENABLED=false`, and `PUBLIC_EDGE_ENABLED=false`. Keep the Cloudflare binding `EDGE_LIVE_ENABLED=false`.
+- `FRONTEND_ORIGIN` — the exact HTTPS Cloudflare Pages origin. Set `BACKEND_API_ORIGIN` on Pages to your generated Railway HTTPS origin. Replace the previous Render-specific Pages binding.
+- `GEMINI_MODEL=gemini-3.5-flash-lite`. Configure `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `QUOTA_VISITOR_SECRET`, `TURNSTILE_SECRET_KEY`, and the shared `EDGE_ORIGIN_SECRET` in the service's secret settings when preparing approved live verification. The disabled deployment's health endpoint requires none of those credentials.
+- Railway supplies `PORT`, `RAILWAY_ENVIRONMENT_ID` and, when public networking is configured, `RAILWAY_PUBLIC_DOMAIN`. Leave those platform-supplied variables alone. The Python version is pinned by the Dockerfile.
 
-**Trusted ingress and CORS.** Render's proxy guide requires verified forwarding trust. Uvicorn runs with `--no-proxy-headers`, and FastAPI ignores inbound `Forwarded`, `X-Forwarded-For`, and Cloudflare identity headers. The Pages Function rejects Worker subrequests and signs the Cloudflare-established visitor IP, timestamp, exact origin, method, path, and body. Render accepts the proof for 30 seconds and checks the runtime hostname when Render supplies it. Direct requests to the Render extraction endpoint require this proof even with the correct CORS origin. CORS allows the exact configured frontend origin, GET and POST, and exposes `Retry-After`, without credentials. Visitor quotas use HMAC-based network identifiers. Shared networks can share limits and IP changes can alter the bucket. Global attempts remain shared. [Render proxy guidance](https://render.com/articles/fastapi-production-best-practices) · [Cloudflare request headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)
+**Trusted ingress and CORS.** The backend restricts hosted requests to the Railway public hostname. The special `healthcheck.railway.app` Host is accepted only for `GET /health`, including before a public domain is configured. The endpoint reports app liveness independently of Redis, Turnstile, and Gemini. Uvicorn ignores forwarded headers. The Pages Function rejects Worker subrequests and signs the Cloudflare-established visitor IP, timestamp, exact origin, method, path, and body. FastAPI requires that signature for hosted extraction, then checks Turnstile and shared quotas. CORS keeps the exact Pages origin and exposes `Retry-After`. [Railway healthchecks](https://docs.railway.com/deployments/healthchecks) · [Railway system variables](https://docs.railway.com/variables/reference)
 
-**Cold starts and gate.** Free Render services can spin down after 15 minutes without traffic. Sample mode remains available while the backend wakes. For an approved hosted test, check `/health` before extraction and verify the real widget's hostname and action, exact-origin CORS, direct-Render bypass rejection, and Cloudflare edge header behavior, including rejecting Worker subrequests. Check shared quota retention, provider limits and data terms, and runtime concurrency before owner approval of anonymous extraction. [Render free service behavior](https://render.com/docs/free)
+**After the approved deployment:** Check `https://<railway-domain>/health` for HTTP 200 and `{"status":"ok"}`. Verify the Pages sample flow and that extraction remains disabled. A positive hosted smoke test requires separately approved restricted access. Verify the real widget metadata, CORS, direct-backend bypass rejection, Cloudflare visitor headers, and shared quota behavior before any anonymous activation.

@@ -123,8 +123,39 @@ def test_exact_origin_cors_preflight_and_no_remote_public_api():
         assert client.options(PATH, headers=headers).headers["access-control-allow-origin"] == settings.frontend_origin
         assert client.options(PATH, headers={**headers, "Origin": "https://unapproved.example"}).status_code == 400
         assert client.post(PATH, json=BODY, headers={"X-Forwarded-For": "127.0.0.1"}).json()["code"] == "public_live_disabled"
-    with app_client(unexpected, unexpected, replace(settings, hosted=True)) as client:
-        assert client.post(PATH, json=BODY).json()["code"] == "public_live_disabled"
+    with app_client(unexpected, unexpected, replace(settings, hosted=True, public_hostname="docflow.up.railway.app")) as client:
+        assert client.post(PATH, json=BODY, headers={"Host": "docflow.up.railway.app"}).json()["code"] == "public_live_disabled"
+
+
+def test_railway_healthcheck_host_is_allowed_only_on_health(monkeypatch):
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_ID", "test-environment")
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "docflow.up.railway.app")
+    monkeypatch.setenv("LIVE_EXTRACTION_ENABLED", "true")
+    monkeypatch.setenv("GEMINI_API_KEY", "mock-gemini")
+    monkeypatch.setenv("PUBLIC_LIVE_ENABLED", "false")
+    monkeypatch.setenv("PUBLIC_EDGE_ENABLED", "false")
+    settings = Settings.from_env()
+    assert settings.hosted and settings.public_hostname == "docflow.up.railway.app"
+
+    with app_client(unexpected, unexpected, settings) as client:
+        railway_probe = {"Host": "healthcheck.railway.app"}
+        public = {"Host": settings.public_hostname}
+        assert client.get("/health", headers=railway_probe).json() == {"status": "ok"}
+        assert client.get("/health", headers=public).status_code == 200
+        assert client.get("/api/samples", headers=railway_probe).status_code == 400
+        assert client.post(PATH, headers=railway_probe, json=BODY).status_code == 400
+        assert client.get("/health", headers={"Host": "unapproved.example"}).status_code == 400
+        assert client.post(PATH, headers=public, json=BODY).json()["code"] == "public_live_disabled"
+
+
+def test_railway_without_public_domain_accepts_probe_only(monkeypatch):
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_ID", "test-environment")
+    monkeypatch.delenv("RAILWAY_PUBLIC_DOMAIN", raising=False)
+
+    with app_client(unexpected, unexpected, Settings.from_env()) as client:
+        assert client.get("/health", headers={"Host": "healthcheck.railway.app"}).status_code == 200
+        assert client.get("/health", headers={"Host": "docflow.up.railway.app"}).status_code == 400
+        assert client.post(PATH, json=BODY).status_code == 400
 
 
 @pytest.fixture
@@ -279,7 +310,7 @@ def test_rolling_windows_and_idle_expiration(redis):
 
 ORIGIN = "https://docflow.pages.dev"
 HOSTED = replace(
-    PUBLIC, hosted=True, edge_enabled=True, frontend_origin=ORIGIN,
+    PUBLIC, hosted=True, public_hostname="docflow.up.railway.app", edge_enabled=True, frontend_origin=ORIGIN,
     edge_secret="mock-edges-share-a-private-long-key", turnstile_secret="mock-turnstile-secret",
 )
 TOKEN = "verified-challenge-token"
@@ -290,7 +321,7 @@ def hosted_client(turnstile, quota=unexpected, provider=unexpected, settings=HOS
         settings, quota_transport=httpx.MockTransport(quota),
         provider_transport=httpx.MockTransport(provider),
         turnstile_transport=httpx.MockTransport(turnstile),
-    ), base_url="https://docflow.onrender.com", client=("192.0.2.5", 10000))
+    ), base_url="https://docflow.up.railway.app", client=("192.0.2.5", 10000))
 
 
 def signed_payload(token=TOKEN, *, peer="198.51.100.7", offset=0):
