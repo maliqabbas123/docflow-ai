@@ -1,6 +1,6 @@
 # 05 — Development progress
 
-Last updated: 2026-12-09 (Railway backend deployment preparation).
+Last updated: 2026-12-10 (Cloudflare Pages proxy compatibility fix).
 
 ## Status
 - [x] Product scope, UI/UX and architecture documented.
@@ -94,9 +94,16 @@ The owner ran the managed Upstash test using Python 3.13.18 in `backend/.venv`, 
 - Ran `docker build --pull -t docflow-ai-backend:railway-check .` successfully. Docker pulled the official slim tag at digest `sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7`.
 - Started the built image locally with Railway-style runtime variables and `PORT=9123`. Verified Python 3.13.18, UID/GID 10001, the effective Uvicorn arguments, and all three byte-identical bundled PDFs. `/health` returned HTTP 200 for the Railway probe and configured public Host. The probe Host and an untrusted Host were rejected outside their allowed scope, and public extraction returned HTTP 503. The temporary container was stopped. Hosted Railway and Pages behavior is pending deployment.
 
+## Cloudflare Pages proxy compatibility fix — 2026-12-10
+
+- The owner reported Railway health HTTP 200, direct unsigned extraction HTTP 403, and Pages HTTP 503 `backend_unavailable` with no corresponding Railway request. Pages uses compatibility date `2025-01-01`. Cloudflare documents that `redirect: "error"` rejects before sending an upstream request on dates before 2026-12-22 without `fetch_redirect_error`. [Workers compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
+- The Pages Function now uses `redirect: "manual"` and rejects all upstream 3xx responses before forwarding headers or content. It logs only failure stage, a fixed outcome, and upstream status if present. It never emits raw exception details, headers, URLs, or bodies. Existing ingress validation, signing, timeout, upstream response forwarding, Turnstile and quota handling are preserved.
+- Wrangler 4.172.1 compiled the original and fixed Pages Functions. Ran both in local workerd 1.20261207.1 at the repository's compatibility date with a mocked upstream. The original produced HTTP 503 and zero upstream requests. With `fetch_redirect_error` enabled as a control, it produced HTTP 200 and one upstream request. With the fix and no flag, upstream HTTP 200 and 429 were forwarded, `Retry-After` was preserved, and HTTP 307 was rejected without a second hop or forwarded `Location`. Sample routing fell back to static assets. Runtime diagnostics for all three upstream responses contained only the three allowed fields.
+- Frontend lint, typecheck, `npm test`, and `npm run build` passed, with **34 tests**. The Python 3.13.18 backend regression suite with isolated Redis had **90 passed, one opt-in managed test skipped**. The existing Starlette TestClient warning remains. Hosted verification of this patch is pending an approved deployment.
+
 ## Next task
 
-Use the [Railway dashboard settings](07-DEPLOYMENT.md#railway) for the next approved backend deployment. Clear the automatic deployment's build and start overrides so Railway uses the Dockerfile. Verify the hosted health endpoint with all public extraction flags disabled before moving to restricted hosted verification.
+After approval to ship the proxy fix, verify a controlled request from Pages reaches Railway before proceeding with the hosted release checks. Use the fixed `docflow_live_proxy` event to locate any remaining upstream failure.
 
 ## Session log template
 ### YYYY-MM-DD — milestone / task
