@@ -1,6 +1,6 @@
 # 06 — Shared AI provider baseline
 
-Recorded 2026-12-09 from user-run smoke tests and dashboard screenshots. These are standalone provider tests, not application tests. Limits can change; verify project-specific quota before deployment. Keep accounts free-tier; no paid billing without approval.
+Recorded 2026-12-09 from user-run smoke tests and dashboard screenshots. These historical standalone tests are separate from the [hosted DocFlow verification](05-PROGRESS.md#hosted-release-closeout--2026-12-11). Limits can change; verify project-specific quota before deployment. Keep accounts free-tier; no paid billing without approval.
 
 | Capability | Model | Observed test | Usage limits observed |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Recorded 2026-12-09 from user-run smoke tests and dashboard screenshots. These a
 
 Gemini expected and observed: INV-2026-0042, Northwood Commercial Supplies, 2026-12-08, GBP, Oak Flooring 4 × 80 = 320, Installation Kit 3 × 60 = 180, subtotal 500, tax 100, total 600. PDF submitted as inline base64 via `v1beta/models/gemini-3.5-flash-lite:generateContent`; `responseMimeType: application/json`, `responseJsonSchema`, temperature 0, maxOutputTokens 2048. Structured output does not guarantee correct facts. Use nullable extraction fields when absent, validate numeric types and convert to integer minor units with explicit rounding. Never invent confidence scores. Groq tool calling and alternate models not tested.
 
-## Configuration conventions (placeholders only)
+## Historical provider configuration (placeholders only)
 ```env
 EMBEDDING_PROVIDER=cloudflare
 EMBEDDING_MODEL=@cf/baai/bge-small-en-v1.5

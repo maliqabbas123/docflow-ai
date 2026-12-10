@@ -1,6 +1,6 @@
 # 02 — UI/UX specification
 
-Status: proposed visual direction, not a pixel-perfect approved design.
+Status: design specification for the released review workflow. Overview and standalone catalog remain deferred.
 
 ## Principles
 Operational enterprise software, not a marketing landing page. Use Ramp as aesthetic inspiration, Rossum for review workflow, and Nanonets/Dext for queue patterns; do not copy branding or proprietary assets. Review workspace is the primary portfolio screenshot. Use genuine synthetic data, not decorative metrics. Prioritize obvious tasks and fast access to samples.
@@ -32,7 +32,7 @@ Simple read-only table: SKU, category, brand, product line, product; search by n
 ## State handling
 - Live verification: display Turnstile only on the Live AI review path when configured. Keep the submit action unavailable until the widget supplies a token. Require a fresh token after submission, failure, or expiry.
 - Processing: progress indicator with actual stage, no invented percentage.
-- Live provider unavailable or quota exhausted: informative error, retry only when appropriate; offer explicit return to sample mode. Never silently substitute fixture data. Label actual live results and cached prior live results separately. Show a persistent mode indicator and clear processing state (observed single-PDF test took 8.97 seconds; do not promise this latency).
+- Live provider unavailable or quota exhausted: informative error, retry only when appropriate; offer explicit return to sample mode. Never silently substitute fixture data. Label actual live results and cached prior live results separately. Show a persistent mode indicator and a clear processing state.
 - Arithmetic mismatch: explain actual vs expected, focus relevant field.
 - Unmatched product: show suggested candidate/similarity (if any), choose catalog item or explicitly acknowledge unmatched.
 - Approved record: status text; editing invalidates approval; CSV available only after approval.
@@ -46,4 +46,4 @@ Simple read-only table: SKU, category, brand, product line, product; search by n
 - https://ui.shadcn.com/
 - https://carbondesignsystem.com/
 
-Review actual screenshots after frontend milestone; check desktop around 1440px and narrow mobile around 390px. These are proposed verification viewports, not claims of testing.
+The [progress log](05-PROGRESS.md) records the desktop and mobile checks. Updated launch screenshots and walkthrough materials are deferred portfolio work.

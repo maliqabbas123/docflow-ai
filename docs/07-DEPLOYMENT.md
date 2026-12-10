@@ -1,5 +1,16 @@
 # Deployment and operations
 
+## Production deployment
+
+| Component | Published deployment |
+| --- | --- |
+| Frontend | [Cloudflare Pages](https://docflow-ai-8wc.pages.dev) |
+| Backend | [Railway health endpoint](https://docflow-ai-api-production.up.railway.app/health), EU West (Amsterdam), Docker, Python 3.13.18 |
+| Repository | [GitHub](https://github.com/maliqabbas123/docflow-ai), access subject to repository permissions |
+| Live extraction | Google Gemini through HMAC-signed Pages ingress, Turnstile and Upstash Redis |
+
+Public visitors can use the production frontend without authentication. The temporary production Cloudflare Access gate was removed after hosted verification. Preview Access protection remains in place. See the [release evidence](05-PROGRESS.md#hosted-release-closeout--2026-12-11).
+
 ## Reproduce the bundled samples
 
 From `frontend/`, run `node scripts/generate-samples.mjs` with Google Chrome installed. Set `CHROME` to use a different Chrome executable. The PDF tests compare the generated source text and page counts with the extraction fixtures, including the intentional discrepancy.
@@ -8,9 +19,9 @@ From `frontend/`, run `node scripts/generate-samples.mjs` with Google Chrome ins
 
 Set `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, and a stable `QUOTA_VISITOR_SECRET` of at least 32 bytes in the ignored `backend/.env`. Generate the secret with `python3 -c "import secrets; print(secrets.token_hex(32))"`. Keep the same secret, quota configuration, and database across instances. Rotating the secret changes visitor buckets, while the application-wide counter keeps its history.
 
-`PUBLIC_LIVE_ENABLED=true` selects the public quota policy **only for loopback verification**. Combined with `LIVE_EXTRACTION_ENABLED=true`, the loopback app uses the production quota namespace and sends genuine Gemini requests. The isolated managed test below uses neither that namespace nor Gemini. Leave both flags false in the hosted configuration.
+On loopback, `PUBLIC_LIVE_ENABLED=true` selects the durable public quota policy for verification. Combined with `LIVE_EXTRACTION_ENABLED=true`, the loopback app uses the production quota namespace and sends genuine Gemini requests. The isolated managed test below uses neither that namespace nor Gemini. For general local use, leave `PUBLIC_LIVE_ENABLED=false`.
 
-| Backend variable | Default and purpose |
+| Backend variable | Production value or purpose |
 | --- | --- |
 | `PUBLIC_GLOBAL_DAILY_ATTEMPTS` | 50 Gemini attempts in a rolling 24 hours |
 | `PUBLIC_GLOBAL_MINUTE_ATTEMPTS` | 5 Gemini attempts in a rolling minute |
@@ -33,9 +44,9 @@ For a loopback UI test, set `VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA` i
 
 A challenge is consumed after submission. On failure or expiry the Live AI view requires a fresh token. Sample mode loads neither the widget nor the backend. The backend verifies the signed ingress and Siteverify response before reserving quota or calling Gemini. A short-lived Redis token digest blocks concurrent reuse across instances without storing the token.
 
-## Deployment preparation
+## Deployment configuration
 
-The repository includes deployment configuration for Cloudflare Pages and Railway. Keep `EDGE_LIVE_ENABLED`, `PUBLIC_EDGE_ENABLED`, `PUBLIC_LIVE_ENABLED` and `LIVE_EXTRACTION_ENABLED` false through initial hosted verification. Use a separately approved, access-restricted environment for any positive hosted Gemini smoke test before granting anonymous access.
+The production service explicitly enables Live AI. The repository defaults leave extraction off for fresh deployments. Use an approved access-restricted preview for pre-release live checks and preserve preview protection.
 
 ### Cloudflare Pages
 
@@ -46,7 +57,7 @@ The repository includes deployment configuration for Cloudflare Pages and Railwa
 | Build command | `npm ci && npm run build` |
 | Output directory | `dist` |
 | Start command | Managed static hosting and Pages Functions |
-| Smoke paths | `/`, `/documents/discrepancy`, `/api/extract` (503 with extraction disabled) |
+| Smoke paths | `/`, `/documents/discrepancy`, `/api/extract` (POST, verified challenge required) |
 
 Use Pages Git integration or the owner-approved Pages build flow that compiles `frontend/functions`. Keep the default SPA fallback. `_routes.json` scopes Function execution to `/api/extract`; sample routes and assets are served statically. Configure these Pages variables and runtime bindings:
 
@@ -55,17 +66,18 @@ Use Pages Git integration or the owner-approved Pages build flow that compiles `
 - `FRONTEND_ORIGIN` — exact production HTTPS Pages origin, without a trailing slash, and identical to Railway's value.
 - `BACKEND_API_ORIGIN` — exact HTTPS Railway origin without a trailing slash or path.
 - `EDGE_ORIGIN_SECRET` — a runtime secret shared only by Pages and Railway. Generate independently of `QUOTA_VISITOR_SECRET`.
-- `EDGE_LIVE_ENABLED=false` — keeps the Pages extraction ingress closed.
+- `EDGE_LIVE_ENABLED=true` — production live ingress. Set false to close it while keeping Sample mode available.
 
 ### Railway
 
-Use the existing backend service with the repository connected. Apply these settings before the next approved deployment. Repository configuration is in [railway.toml](../railway.toml) and the [root Dockerfile](../Dockerfile).
+The production backend uses the existing Railway service linked to the repository. Repository configuration is in [railway.toml](../railway.toml) and the [root Dockerfile](../Dockerfile).
 
 | Dashboard setting | Value |
 | --- | --- |
 | Source repository and branch | `maliqabbas123/docflow-ai`, `main` |
 | Root Directory | Repository root (`/`). The build needs both `backend/` and `frontend/public/samples/`. |
 | Railway Config File | `/railway.toml` |
+| Region | EU West (Amsterdam) |
 | Builder and Dockerfile | Dockerfile builder, root `Dockerfile`. Remove any `RAILWAY_DOCKERFILE_PATH` override pointing elsewhere. |
 | Build Command | Clear any custom override. The Dockerfile installs `backend/requirements.txt` on `python:3.13.18-slim`. |
 | Start Command | Clear the existing custom command so Railway uses the Dockerfile's `CMD`. |
@@ -80,13 +92,17 @@ The image starts Uvicorn as a non-root user with the following command. The shel
 /usr/local/bin/python -m uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port "${PORT:-8000}" --workers 1 --no-proxy-headers --no-access-log
 ```
 
-Set these Railway service variables before exposure:
+Railway production configuration:
 
-- `LIVE_EXTRACTION_ENABLED=false`, `PUBLIC_LIVE_ENABLED=false`, and `PUBLIC_EDGE_ENABLED=false`. Keep the Cloudflare binding `EDGE_LIVE_ENABLED=false`.
-- `FRONTEND_ORIGIN` — the exact HTTPS Cloudflare Pages origin. Set `BACKEND_API_ORIGIN` on Pages to your generated Railway HTTPS origin. Replace the previous Render-specific Pages binding.
-- `GEMINI_MODEL=gemini-3.5-flash-lite`. Configure `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `QUOTA_VISITOR_SECRET`, `TURNSTILE_SECRET_KEY`, and the shared `EDGE_ORIGIN_SECRET` in the service's secret settings when preparing approved live verification. The disabled deployment's health endpoint requires none of those credentials.
+- `LIVE_EXTRACTION_ENABLED=true`, `PUBLIC_LIVE_ENABLED=true`, and `PUBLIC_EDGE_ENABLED=true` enable production live extraction.
+- `FRONTEND_ORIGIN=https://docflow-ai-8wc.pages.dev`. The Pages binding is `BACKEND_API_ORIGIN=https://docflow-ai-api-production.up.railway.app`.
+- `GEMINI_MODEL=gemini-3.5-flash-lite`. Configure `GEMINI_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `QUOTA_VISITOR_SECRET`, `TURNSTILE_SECRET_KEY`, and the shared `EDGE_ORIGIN_SECRET` in the service’s secret settings. The health endpoint is independent of them.
 - Railway supplies `PORT`, `RAILWAY_ENVIRONMENT_ID` and, when public networking is configured, `RAILWAY_PUBLIC_DOMAIN`. Leave those platform-supplied variables alone. The Python version is pinned by the Dockerfile.
 
 **Trusted ingress and CORS.** The backend restricts hosted requests to the Railway public hostname. The special `healthcheck.railway.app` Host is accepted only for `GET /health`, including before a public domain is configured. The endpoint reports app liveness independently of Redis, Turnstile, and Gemini. Uvicorn ignores forwarded headers. The Pages Function rejects Worker subrequests and signs the Cloudflare-established visitor IP, timestamp, exact origin, method, path, and body. FastAPI requires that signature for hosted extraction, then checks Turnstile and shared quotas. CORS keeps the exact Pages origin and exposes `Retry-After`. [Railway healthchecks](https://docs.railway.com/deployments/healthchecks) · [Railway system variables](https://docs.railway.com/variables/reference)
 
-**After the approved deployment:** Check `https://<railway-domain>/health` for HTTP 200 and `{"status":"ok"}`. Verify the Pages sample flow and that extraction remains disabled. A positive hosted smoke test requires separately approved restricted access. Verify the real widget metadata, CORS, direct-backend bypass rejection, Cloudflare visitor headers, and shared quota behavior before any anonymous activation.
+## Compatibility and operating limits
+
+The Pages Function uses `redirect: "manual"` with explicit rejection of upstream 3xx responses. With compatibility date `2025-01-01`, `redirect: "error"` otherwise requires `fetch_redirect_error` and failed before sending a request to Railway. The fixed route was verified in local workerd and by the owner’s hosted Gemini extraction. The `docflow_live_proxy` log emits stage, outcome, and upstream status only. [Cloudflare compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/)
+
+Live AI availability depends on Railway trial credits, Gemini availability, Turnstile, and Redis. Backend cold starts can delay a request. Sample mode is served from Pages and runs without those services. Hosted daily quota rejection and frontend retry protection passed. The hosted `Retry-After` header was not separately verified. [Railway trial](https://docs.railway.com/pricing/free-trial) · [Railway cold starts](https://docs.railway.com/deployments/serverless)

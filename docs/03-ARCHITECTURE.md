@@ -1,54 +1,44 @@
 # 03 — Technical architecture and service decisions
 
-Status: Milestone 3B public release hardening, 2026-12-09. See the progress log for actual smoke-test results. Public release remains gated.
+Status: public deployment verified on 2026-12-11. See the [deployment guide](07-DEPLOYMENT.md) for public endpoints and the [progress log](05-PROGRESS.md) for acceptance evidence.
 
 ## Architecture decision
-Public static SPA + independently runnable lightweight FastAPI extraction backend, with hosted backend as the release goal. No user accounts, application database, permanent PDF uploads or background queue. Sample mode works entirely in the browser. Public live mode calls Gemini on bundled synthetic PDFs only, resolved server-side from allowlisted IDs. Milestone 2 local extraction also accepts bundled sample IDs only. Local upload is deferred. Prefer one Python backend for simplicity; Cloudflare Pages serves the frontend and Railway runs FastAPI from the root Dockerfile.
+Public static SPA + independently runnable lightweight FastAPI extraction backend. No user accounts, application database, permanent PDF uploads or background queue. Sample mode works entirely in the browser. Public live mode calls Gemini on bundled synthetic PDFs only, resolved server-side from allowlisted IDs. Milestone 2 local extraction also accepts bundled sample IDs only. Local upload is deferred. Prefer one Python backend for simplicity; Cloudflare Pages serves the frontend and Railway runs FastAPI from the root Dockerfile in EU West (Amsterdam).
 
 ## Stack
-- React + Vite + TypeScript, Tailwind CSS, shadcn/ui; React Router, PDF.js-based viewer (e.g. react-pdf; verify compatible versions and worker setup), Lucide. Recharts optional.
+- React + Vite + TypeScript, Tailwind CSS, shadcn/ui; React Router, React-PDF with PDF.js, and Lucide.
 - Use React state/context and sessionStorage for serializable synthetic review state. Never persist user PDF bytes or real invoice data in browser storage. Use versioned session storage for raw draft text, including invalid input. Revalidate restored data and honor approval only when its saved checkpoint matches the current draft and all approval rules pass. Reset restores the populated fixtures. Object URLs revoked.
-- Python + FastAPI + Pydantic, `google-genai` SDK as proposed provider adapter; use verified `gemini-3.5-flash-lite` via configurable `GEMINI_MODEL`; Milestone 2 uses the observed REST generateContent endpoint via HTTPX to control retries and timeouts directly. pypdf for page count/parse validation. pytest, Vitest and optional Playwright smoke test.
+- Python 3.13.18, FastAPI, and Pydantic. HTTPX calls Gemini’s REST generateContent endpoint with configurable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`). pypdf validates page counts and parsing. pytest and Vitest cover regression tests.
 - A single managed multimodal extraction call is preferable to building custom OCR + chunking + fallback orchestration for a three-page demo. Schema validation and business validation remain our responsibility. Do not claim model confidence without provider evidence.
 
 ## Flow and separation
-Sample: bundled PDF + fixture → common typed invoice contract → deterministic client-side business validation + matching → review → CSV. The browser fetches local static assets and makes no provider requests. Define a typed async `extract({sampleId})` service returning `{mode, invoice, warnings}`. Seed known sample IDs via the local fixture implementation and resolve direct links after initialization. Hosted extraction can later implement the same contract.
+Sample: bundled PDF + fixture → common typed invoice contract → deterministic client-side business validation + matching → review → CSV. The browser fetches local static assets and makes no provider requests. Define a typed async `extract({sampleId})` service returning `{mode, invoice, warnings}`. Seed known sample IDs via the local fixture implementation and resolve direct links after initialization. Hosted extraction uses the same contract.
 Live: browser sends allowlisted sample ID → backend resolves the bundled asset and validates its size, PDF parse and page count → provider adapter submits bytes + extraction schema → Pydantic parses output → same typed invoice contract → identical review flow. Provider content is untrusted data; no tool invocation or instructions from document text. Never execute generated content.
 
 Keep one implementation of monetary validation/matching in frontend pure functions for both modes; backend validates schema/transport, not approval. Backend tests cover malformed input/provider response. Document that browser approval is a demo interaction, not a trusted production authorization boundary.
 
-## Proposed API contract
+## API contract
 - `GET /health`: `{status: "ok"}` (no credentials, no provider call).
 - `GET /api/samples`: `{samples: [{id, filename}], liveEnabled: boolean}` (no provider call).
 - `POST /api/extract`: JSON `{sampleId: string, turnstileToken?: string}` (allowlist only). The token is mandatory for hosted extraction and for loopback runs configured with Turnstile. Successful response `{mode: "live", invoice: Invoice, warnings: string[]}`. Invoice fields: supplierName, invoiceNumber, invoiceDate (ISO or null), currency (GBP for v1), subtotalMinor, taxMinor, totalMinor, items[{id, description, sku, quantity, unitPriceMinor, lineTotalMinor}]. Missing values null. Amounts integer pence; quantities nonnegative with up to three fractional digits, using exact decimal multiplication and half-up rounding to the nearest penny per line. Unique stable item IDs generated by application, not trusted provider. Validate all field types and numeric bounds; no arbitrary additional keys. Schema and TS type must agree; update both and contract tests on changes.
 - Error shape `{code, message}`; map 400 invalid input, 413 too large, 422 unsupported or invalid document, 429 rate limit, 502 malformed provider response, 503 unavailable, 504 timeout. No raw exception or document bytes in public response.
 
 ## Security and spending
-Both extraction flags default to false. Loopback development can enable live extraction with the existing local limiter. `PUBLIC_LIVE_ENABLED=true` selects the durable public-policy limiter for loopback verification only. Hosted extraction is off by default and additionally requires signed Pages ingress, complete durable and Turnstile configuration, and separate release approval. The server accepts bundled synthetic IDs only, validates them before provider calls, and keeps credentials server-side.
+The repository defaults keep hosted extraction off. The public deployment enables it explicitly with signed Pages ingress, durable quota enforcement and Turnstile. Loopback development can enable live extraction with the local limiter or select the durable policy for verification. The server accepts bundled synthetic IDs only, validates them before provider calls, and keeps credentials server-side.
 
-The approved Frankfurt Upstash database stores one application-wide sorted set of Gemini attempts and one sorted set of admitted requests per pseudonymous visitor. A single atomic EVAL call uses Redis time to prune expired events and check and reserve capacity. Defaults are 50 attempts per rolling 24 hours, five attempts per rolling minute, and five admitted requests per visitor per rolling 24 hours. The first reservation charges both buckets. One automatic retry after a retryable upstream 5xx charges the application bucket only. Ambiguous and failed sends are never refunded. The Redis keys have a stable application namespace shared by backend instances and expire after inactivity. Counter history survives application restarts. Redis errors or ambiguous acknowledgements return 503 and stop the call. Confirmed quota exhaustion returns 429 with the longest applicable wait. The local limiter is selected only by the local configuration.
+The approved Frankfurt Upstash database stores one application-wide sorted set of Gemini attempts and one sorted set of admitted requests per pseudonymous visitor. A single atomic EVAL call uses Redis time to prune expired events and check and reserve capacity. Production limits are 50 attempts per rolling 24 hours, five attempts per rolling minute, and five admitted requests per visitor per rolling 24 hours. The first reservation charges both buckets. One automatic retry after a retryable upstream 5xx charges the application bucket only. Ambiguous and failed sends are never refunded. The Redis keys have a stable application namespace shared by backend instances and expire after inactivity. Counter history survives application restarts. Redis errors or ambiguous acknowledgements return 503 and stop the call. The implementation returns 429 with the longest applicable wait in `Retry-After`. The header was verified locally. The hosted quota rejection and frontend retry protection passed, and the hosted header was not checked separately. The local limiter is selected only by the local configuration.
 
-Derive a quota key from the socket peer using a server-secret HMAC, normalizing IPv4-mapped IPv6 and grouping IPv6 by /64. Raw IP addresses, invoice data, and credentials are excluded from Redis. Shared networks can share a bucket and proxy rotation can change the bucket. The global cap is independent of the visitor identity. Run Uvicorn with proxy header processing disabled. Future public traffic requires a verified edge-to-origin identity path and bot checks, origin bypass protection, host and CORS checks, and validation of cross-instance concurrency and cloud free-tier limits. CORS limits browser reads independently of access policy.
+Derive a quota key from the signed visitor address using a server-secret HMAC, normalizing IPv4-mapped IPv6 and grouping IPv6 by /64. Raw IP addresses, invoice data, and credentials are excluded from Redis. Shared networks can share a bucket and proxy rotation can change the bucket. The global cap is independent of the visitor identity. Run Uvicorn with proxy header processing disabled. The socket peer is used for loopback verification. Hosted verification covered signed ingress, Turnstile, and rejection of direct unsigned extraction. CORS limits browser reads independently of access policy.
 
 ### Milestone 3B hosted trust boundary
 
 Only the Cloudflare Pages Function at `/api/extract` forwards extraction requests. It accepts the configured Pages origin, obtains the Cloudflare-established IP, and sends a short-lived HMAC proof binding identity, method, path, origin and request body to Railway. FastAPI independently verifies the proof and ignores all upstream and client forwarding headers. Browser sample routes are static. Turnstile Siteverify checks token validity, hostname, action and age before quota reservation. Redis atomically rejects already admitted token digests alongside the existing reservation to cover concurrent replay. Only a token digest with a short expiry is stored. The local demonstration may use official dummy credentials on loopback, with test-response semantics disabled on the hosted path.
 
-Separate off-by-default ingress and API flags keep hosted extraction disabled pending owner approval and hosted verification. Railway uses the official Python 3.13.18 slim image. The Dockerfile copies the backend and its bundled PDFs at their repository-relative paths and runs one non-root Uvicorn worker on Railway’s injected port. Hosted routes require the Railway public hostname. The Railway probe hostname is allowed only on `GET /health`, which remains provider-independent.
+Separate ingress and API flags let operators disable live extraction while Sample mode remains available. Railway uses the official Python 3.13.18 slim image. The Dockerfile copies the backend and its bundled PDFs at their repository-relative paths and runs one non-root Uvicorn worker on Railway’s injected port. Hosted routes require the Railway public hostname. The Railway probe hostname is allowed only on `GET /health`, which remains provider-independent.
 
-## Managed services assessment
-| Service | Decision | Rationale |
-|---|---|---|
-| Gemini API | Verified baseline | gemini-3.5-flash-lite successfully extracted a synthetic PDF; account showed 15 RPM, 250K TPM, 500 RPD. Recheck before release. |
-| Cloudflare Workers AI / Groq | Verified, deferred for DocFlow | Hosted embedding and text providers for future projects. DocFlow catalog matching is deterministic; do not add unnecessary LLM calls. |
-| Supabase | Defer | Managed Postgres/Auth/Storage useful if persistence becomes necessary, but creates schema, RLS, access and retention tasks without v1 value. Never use service-role keys in browser. |
-| Cloudflare Pages | Preferred static hosting candidate | Static asset delivery and SPA hosting; verify current limits/account before deploy. No backend required for sample mode. |
-| Netlify | Static hosting alternative | Credit-based quotas may meter deploys and traffic; check account plan. |
-| Railway | Backend deployment target | Dockerfile pins the runtime and requirements. Shared quotas remain in Upstash. |
-| Upstash Redis | Approved quota store | Owner-provisioned Frankfurt database. REST EVAL handles atomic rolling-window limits. |
-| Celery/Redis/object storage | Excluded | No durable asynchronous work or permanent file storage needed. |
+## Cloudflare runtime compatibility
 
-Do not provision services until required. Target no paid infrastructure. Provider usage may cost money; free tier availability is not guaranteed. For a real SaaS later, add managed Postgres/Auth/Storage with tenant-scoped RLS, private buckets, retention, and authorized review APIs. That is a future architecture, not v1.
+The Pages Worker uses compatibility date `2025-01-01`. At that date, `redirect: "error"` needs the `fetch_redirect_error` flag. Without it, Workers rejected the fetch before contacting Railway. The deployed Function uses `redirect: "manual"` and rejects upstream 3xx responses without forwarding `Location` or following the redirect. Its diagnostics record only stage, outcome and upstream HTTP status. Local workerd verification reproduced the original failure and verified the fix. The owner subsequently verified genuine extraction through the hosted path. [Cloudflare compatibility flags](https://developers.cloudflare.com/workers/configuration/compatibility-flags/) · [Verification log](05-PROGRESS.md#hosted-release-closeout--2026-12-11)
 
 ## Suggested layout
 `frontend/src/{components,features,lib,data,types}`, `frontend/public/samples/`, `backend/app/{main,schemas,extraction,config}`, `backend/tests/`, `docs/`. Avoid layers with no purpose. Lock dependencies and record verified versions.
@@ -58,10 +48,7 @@ Do not provision services until required. Target no paid infrastructure. Provide
 - https://ai.google.dev/gemini-api/docs/structured-output
 - https://ai.google.dev/gemini-api/docs/pricing
 - https://ai.google.dev/gemini-api/terms
-- https://supabase.com/pricing
-- https://supabase.com/docs/guides/database/postgres/row-level-security
 - https://developers.cloudflare.com/pages/platform/limits/
 - https://developers.cloudflare.com/pages/functions/pricing/
-- https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/
 - https://docs.railway.com/builds/dockerfiles
 - https://docs.railway.com/deployments/healthchecks

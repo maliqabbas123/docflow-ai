@@ -1,12 +1,23 @@
 # DocFlow AI
 
-DocFlow AI is an independent invoice review demo. It pairs a source PDF with editable extraction results, checks invoice totals, matches line items to a product catalog, and exports approved records as CSV. All bundled invoices and catalog entries are original synthetic examples.
+**[Open the live demo](https://docflow-ai-8wc.pages.dev)**
 
-![Invoice review workspace showing the source PDF beside an extraction discrepancy](docs/screenshots/review-workspace.png)
+Invoice data often needs checking before it can be used downstream. DocFlow AI puts a source PDF beside its extracted fields so a reviewer can catch discrepancies, correct values, match products, and export an approved CSV. The demo uses three original synthetic invoices and a synthetic product catalog.
 
-[Documents queue](docs/screenshots/documents-queue.png) · [Architecture](docs/03-ARCHITECTURE.md) · [Deployment guide](docs/07-DEPLOYMENT.md) · [Development and verification log](docs/05-PROGRESS.md)
+| Mode | What you can try |
+| --- | --- |
+| **Sample** | Open **Review extraction discrepancy**. The PDF shows **£600.00** and the simulated fixture shows **£620.00**. Correct the amount, approve the draft, and export the CSV. This mode runs in the browser without an account, backend, or AI call. |
+| **Live AI** | Open a bundled invoice and choose **Live AI extraction**. Gemini reads the PDF and returns a separate live draft for validation, catalog matching, approval, and CSV export. A failed live request leaves any existing draft available. |
 
-## Try the sample workflow
+## How it works
+
+- **Frontend.** React, TypeScript, Vite, Tailwind CSS, and PDF.js on Cloudflare Pages. Both modes share the review workflow, including arithmetic checks, exact SKU and fuzzy catalog matching, and manual resolution of unmatched lines.
+- **Backend.** FastAPI and Pydantic on Railway in EU West (Amsterdam), running Docker with Python 3.13.18. Google Gemini returns structured invoice data for an allowlisted sample ID.
+- **Public safeguards.** A Cloudflare Pages Function signs extraction requests with HMAC. FastAPI verifies the signature and the Cloudflare Turnstile challenge before reserving capacity in Upstash Redis. Production allows 50 Gemini attempts per rolling 24 hours, 5 per rolling minute, and 5 admitted extraction requests per visitor per rolling 24 hours, with at most 1 automatic provider retry.
+
+[Architecture](docs/03-ARCHITECTURE.md) · [Deployment and operations](docs/07-DEPLOYMENT.md) · [Hosted verification and development log](docs/05-PROGRESS.md)
+
+## Run locally
 
 Use Node.js 24 and npm. Sample mode runs in the browser without credentials, a backend, or third-party services.
 
@@ -16,9 +27,9 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173` and choose **Review extraction discrepancy**. The source PDF prints **£600.00**. The simulated result deliberately shows **£620.00**. Correct the total, approve the invoice, and download the CSV. The other samples demonstrate standard invoice review and a multi-page invoice with an unmatched product.
+Open `http://localhost:5173` to use Sample mode.
 
-## Run genuine Gemini extraction locally
+### Optional local Live AI
 
 Use Python 3.13.18 and uv in a second terminal.
 
@@ -36,9 +47,11 @@ Set `GEMINI_API_KEY` and `LIVE_EXTRACTION_ENABLED=true` in the ignored `backend/
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers --env-file .env --no-access-log
 ```
 
-In the browser, open a sample and choose **Live AI extraction**. FastAPI sends that bundled PDF to Gemini and opens the genuine result in a separate draft. Sample results come from deterministic fixtures. Live results come from the provider and retain their own label and review state. If a live request fails, the app reports the failure and preserves any previous draft.
+Open a sample and choose **Live AI extraction**. The local backend sends the bundled PDF to Gemini. See the [operations guide](docs/07-DEPLOYMENT.md#local-turnstile-verification) for optional loopback Turnstile testing.
 
-**Anonymous public extraction is disabled by default.** The prepared hosted path uses Cloudflare Pages and a Railway backend built from the root Dockerfile. Turnstile, signed ingress, and shared Upstash quotas protect live requests. Initial hosted verification and approval are required before enabling anonymous access. The demo accepts only bundled invoice IDs. Review supports simple GBP invoices, and drafts are scoped to the browser tab.
+## Limits
+
+This is a portfolio demo for bundled synthetic GBP invoices. Drafts and approvals use browser-tab storage and survive refresh in that tab. Live AI availability depends on Railway trial credits, Gemini availability, and the configured quotas. Backend cold starts can delay a request. Hosted quota rejection and frontend retry protection were verified. The hosted `Retry-After` header was not separately checked. [Railway trial](https://docs.railway.com/pricing/free-trial) · [Railway cold starts](https://docs.railway.com/deployments/serverless)
 
 ## Checks
 

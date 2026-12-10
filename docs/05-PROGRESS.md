@@ -1,6 +1,6 @@
 # 05 — Development progress
 
-Last updated: 2026-12-10 (Cloudflare Pages proxy compatibility fix).
+Last updated: 2026-12-11 (hosted release and development closeout).
 
 ## Status
 - [x] Product scope, UI/UX and architecture documented.
@@ -15,15 +15,15 @@ Last updated: 2026-12-10 (Cloudflare Pages proxy compatibility fix).
 - [x] Milestone 3A durable quota implementation, local Redis verification and deployment configuration.
 - [x] Managed Upstash smoke test and Milestone 3A owner approval.
 - [x] Milestone 3B public release hardening and local verification.
-- [ ] Owner public deployment approval, hosted verification and anonymous activation.
-- [ ] Release assets and owner approval.
+- [x] Public deployment, hosted verification and unauthenticated frontend access.
+- [x] Development phase closed. Portfolio presentation is deferred.
 
-## Decisions / pending
+## Release decisions
 - Baseline Gemini 3.5 Flash Lite for DocFlow; no OCR service, embeddings or Groq dependency for its v1.
 - Cloudflare embeddings and Groq text generation for future applications as needed.
 - Sample-first frontend; public live extraction restricted to bundled synthetic PDF IDs. Local extraction also uses bundled IDs. Local synthetic upload is deferred.
-- Railway, Cloudflare Pages and the owner-provisioned Frankfurt Upstash database are the readiness targets. No billing, new provisioning or deployment without approval.
-- No Supabase application database; no persistent invoice data. Proposed demo limits 5 MB, 3 pages, GBP only. Working name not trademark-checked.
+- Cloudflare Pages and Railway EU West (Amsterdam) serve production. Upstash Redis enforces the shared live quotas. No billing, new provisioning or deployment without approval.
+- No Supabase application database; no persistent invoice data. Demo limits are 5 MiB, 3 pages and GBP. Working name not trademark-checked.
 
 ## Session log — 2026-12-09
 - User ran hosted provider tests from Ubuntu terminal. Cloudflare: 3 vectors of 384 dimensions; semantic top two relevant (0.7951, 0.6870). Groq: text 227 tokens, structured success 492 tokens after `json_validate_failed` (quoted total). Gemini: one digital synthetic PDF, correct header fields and 2/2 line items, 8.97 s, 563 input + 210 output = 773 tokens.
@@ -80,7 +80,7 @@ The owner ran the managed Upstash test using Python 3.13.18 in `backend/.venv`, 
 ## GitHub publication preparation
 
 - The owner approved Milestone 3B and authorized preparation for publication. The repository was on `main` with one initial specifications commit and no configured remote. Anonymous extraction remains disabled by the backend and Pages configuration defaults.
-- Reviewed the reachable history and candidate tree against configured credentials, common token and key patterns, private contact details, synthetic asset provenance and generated output exclusions. No credential, employer asset or real invoice data was identified in the file contents. The existing Git author metadata includes a personal email address. History was preserved. Review the visibility of that address before a future push.
+- Reviewed the reachable history and candidate tree against configured credentials, common token and key patterns, private contact details, synthetic asset provenance and generated output exclusions. No credential, employer asset or real invoice data was identified in the file contents. The existing Git author metadata includes a personal email address. The owner subsequently approved rewriting the three unpublished commits to use the repository-local GitHub noreply address. The rewrite preserved their trees, names, timestamps and messages.
 - Updated the public README and moved release settings to [Deployment and operations](07-DEPLOYMENT.md). Retained the npm lockfile and pinned the installed Python 3.13.18 runtime and test dependency sets. The safe environment examples, original synthetic PDFs, tests, and Render and Pages configs are part of the publication tree.
 - Publication regression checks passed: frontend lint, typecheck, 24 Vitest tests and the production build. The backend ran with isolated local Redis on Python 3.13.18: 88 passed and one opt-in managed test skipped. The managed smoke evidence is recorded above. `uv pip check` reported compatible installed packages.
 - Publication preparation is local. Remote creation, push, and public deployment are separate steps.
@@ -101,9 +101,25 @@ The owner ran the managed Upstash test using Python 3.13.18 in `backend/.venv`, 
 - Wrangler 4.172.1 compiled the original and fixed Pages Functions. Ran both in local workerd 1.20261207.1 at the repository's compatibility date with a mocked upstream. The original produced HTTP 503 and zero upstream requests. With `fetch_redirect_error` enabled as a control, it produced HTTP 200 and one upstream request. With the fix and no flag, upstream HTTP 200 and 429 were forwarded, `Retry-After` was preserved, and HTTP 307 was rejected without a second hop or forwarded `Location`. Sample routing fell back to static assets. Runtime diagnostics for all three upstream responses contained only the three allowed fields.
 - Frontend lint, typecheck, `npm test`, and `npm run build` passed, with **34 tests**. The Python 3.13.18 backend regression suite with isolated Redis had **90 passed, one opt-in managed test skipped**. The existing Starlette TestClient warning remains. Hosted verification of this patch is pending an approved deployment.
 
-## Next task
+## Hosted release closeout — 2026-12-11
 
-After approval to ship the proxy fix, verify a controlled request from Pages reaches Railway before proceeding with the hosted release checks. Use the fixed `docflow_live_proxy` event to locate any remaining upstream failure.
+The owner completed hosted integration testing and public deployment. This closes the development milestones and supersedes the pending release gates recorded in the earlier session logs.
+
+- **Deployment.** [Public frontend](https://docflow-ai-8wc.pages.dev) on Cloudflare Pages, [Railway backend](https://docflow-ai-api-production.up.railway.app/health) in EU West (Amsterdam) using Docker and Python 3.13.18, and [GitHub repository](https://github.com/maliqabbas123/docflow-ai). The owner verified unauthenticated frontend access and backend health HTTP 200. Temporary production Cloudflare Access was removed and preview Access was retained.
+- **Genuine extraction.** Gemini processed `orchard-mill-2061.pdf` through the hosted Pages-to-Railway route. The extracted total was £600.00 and matched the source. Both line items and the visible invoice fields matched the source in this check.
+- **Security.** Direct unsigned extraction returned HTTP 403. A missing Turnstile challenge returned HTTP 400. Genuine Turnstile verification and HMAC-signed ingress succeeded. Hosted success confirms the Pages runtime compatibility fix described above.
+- **Review workflow.** Invoice validation, catalog matching, Live AI approval and CSV export worked. Sample and live drafts remained separate. Drafts and approval status persisted after refresh in the same tab.
+- **Quota protection.** Hosted daily quota rejection and frontend retry protection worked. Production limits were restored to 50 Gemini attempts per rolling 24 hours, 5 attempts per rolling minute, 5 admitted requests per visitor per rolling 24 hours, and a maximum of 1 automatic provider retry. The hosted `Retry-After` response header was not separately verified.
+- **Documentation closeout checks.** Read-only HTTP requests returned 200 from the frontend and Railway health endpoint. The unauthenticated GitHub URL returned 404, so public repository visibility was not verified. Hosted extraction and quota results above are owner-provided evidence. Checked all nine Markdown files for configured credentials and common credential patterns, verified 19 local references, and ran `git diff --check` successfully. The closeout changed documentation only. Application suites were not rerun.
+
+Live service availability depends on Railway trial credits, possible cold starts and Gemini availability. The app accepts only bundled synthetic PDFs, and draft state is scoped to the browser tab.
+
+## Deferred portfolio presentation
+
+- Updated production screenshots. Existing development screenshots remain in the repository.
+- Demonstration and walkthrough videos.
+- Portfolio case study.
+- Marketing and portfolio publication.
 
 ## Session log template
 ### YYYY-MM-DD — milestone / task

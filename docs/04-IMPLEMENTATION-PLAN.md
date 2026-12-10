@@ -1,6 +1,6 @@
 # 04 — Implementation and testing plan
 
-Status: proposed two-day implementation target. Scope down rather than extend the portfolio deadline. Timeboxes are planning estimates, not promises.
+Status: completed development plan retained for reference. The public release passed hosted acceptance on 2026-12-11. The original timeboxes are planning estimates. See the [release closeout](05-PROGRESS.md#hosted-release-closeout--2026-12-11) for results and deferred portfolio work.
 
 ## Milestone 1 — Day 1: sample-first frontend (target 5–7 focused hours)
 1. Scaffold frontend and dependencies; document commands. Establish shared types, synthetic catalog, and three original sample PDF/fixture pairs. No external API required.
@@ -51,8 +51,12 @@ Review local app smoke evidence and the remaining public release decisions. The 
 
 1. Add atomic Upstash rolling-window reservations, separate visitor and attempt accounting, and a loopback-only path for exercising the public quota policy. Keep remote extraction and both deployment flags disabled.
 2. Test the Lua script and API with concurrent clients, new backend instances, expiry boundaries, quota failures, and retry accounting. Run a bounded managed Redis smoke test with unique expiring keys and no inference.
-3. Prepare Cloudflare Pages and Render configuration. Stop at deployment-readiness review. Before release, verify the trusted edge identity and bot controls, prevent direct origin bypass, and obtain owner approval.
+3. Prepare Cloudflare Pages and backend deployment configuration. Railway replaced Render before publication. Stop at deployment-readiness review. Before release, verify the trusted edge identity and bot controls, prevent direct origin bypass, and obtain owner approval.
 
 ## Milestone 3B — Public release hardening
 
 Use a live-route-only Turnstile widget, verify Siteverify results server-side, and bind hosted visitors to the Pages edge with a signed request. Reject duplicate challenge admissions atomically with the quota reservation. Test invalid challenges, concurrency, spoofed identity, CORS, anonymous release gates and independent sample mode. Audit intended release files and stop before deployment.
+
+## Public deployment — complete
+
+Cloudflare Pages and Railway serve the released demo. The owner verified the end-to-end Gemini review workflow, signed ingress, Turnstile and hosted quota rejection. Detailed evidence and the hosted `Retry-After` limitation are in the [release closeout](05-PROGRESS.md#hosted-release-closeout--2026-12-11).
